@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PM 방치 위험 지도</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* 레이아웃: 위에 제목·층 전환, 왼쪽 큰 지도, 오른쪽 동 상세와 상위 30 목록. 좁은 화면에서는 한 열. */
+:root{
+  --bg:#f5f4f0; --surface:#ffffff; --mapbg:#fbfaf7; --ink:#16202c; --ink2:#4a5664; --muted:#76818d; --line:#dedcd5; --accent:#1c5cab;
+  --s1:#cde2fb; --s2:#86b6ef; --s3:#3987e5; --s4:#1c5cab; --s5:#0d366b; --none:#e4e2dc;
+  --hot99:#b42a2a; --hot95:#e34948; --hot90:#f2a3a2; --ns:#eeede9; --cold90:#9ec5f4; --cold95:#3987e5; --cold99:#184f95;
+  --sel:#d9822b;
+  --font:"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0f141a; --surface:#171e26; --mapbg:#121820; --ink:#e8edf2; --ink2:#aab4bf; --muted:#8792a0; --line:#2a333d; --accent:#6aa7ee;
+  --s1:#17365f; --s2:#1f5398; --s3:#2f78d0; --s4:#6aa7ee; --s5:#bcd9fb; --none:#2a3038;
+  --hot99:#ff7070; --hot95:#d65555; --hot90:#7d3e3e; --ns:#232a32; --cold90:#2b4f7e; --cold95:#4a8ae0; --cold99:#8fc1ff;
+  --sel:#f0a04b; color-scheme:dark;}}
+:root[data-theme="dark"]{
+  --bg:#0f141a; --surface:#171e26; --mapbg:#121820; --ink:#e8edf2; --ink2:#aab4bf; --muted:#8792a0; --line:#2a333d; --accent:#6aa7ee;
+  --s1:#17365f; --s2:#1f5398; --s3:#2f78d0; --s4:#6aa7ee; --s5:#bcd9fb; --none:#2a3038;
+  --hot99:#ff7070; --hot95:#d65555; --hot90:#7d3e3e; --ns:#232a32; --cold90:#2b4f7e; --cold95:#4a8ae0; --cold99:#8fc1ff;
+  --sel:#f0a04b; color-scheme:dark;}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--font);font-size:15px;line-height:1.55;-webkit-text-size-adjust:100%}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+h1,h2,h3{text-wrap:balance;margin:0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<header class="top">
+<style>
+.top{max-width:1240px;margin:0 auto;padding:20px 16px 8px}
+.top h1{font-size:22px;font-weight:700;letter-spacing:-.01em}
+.top p{margin:4px 0 0;color:var(--ink2);font-size:13.5px}
+.top .warn{margin-top:10px;padding:8px 12px;border-left:3px solid var(--accent);background:var(--surface);font-size:13px;color:var(--ink2);border-radius:0 6px 6px 0}
+</style>
+<h1>서울 PM 방치 위험 지도</h1>
+<p>행정동 427개 · 견인 기록 2021.7~2025.12 · 생활인구 2026년 10월 평균</p>
+<p class="warn">사고 기록 없이 만든 <strong>위험 지역 후보</strong>입니다. 견인 신고가 많고 취약한 위치에 몰려 있으며 전용 주차구역이 먼 동을 찾는 데 쓰세요.</p>
+</header>
+
+<main class="app" id="app">
+<style>
+.app{max-width:1240px;margin:0 auto;padding:8px 16px 28px;display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:16px;align-items:start}
+@media (max-width:920px){.app{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px}
+.mapcard{padding:12px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:10px}
+.layers{display:flex;flex-wrap:wrap;gap:6px}
+.layers button{border:1px solid var(--line);background:transparent;border-radius:999px;padding:6px 14px;cursor:pointer;font-size:13.5px;color:var(--ink2)}
+.layers button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:500}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .layers button[aria-pressed="true"]{color:#0b1118}}
+:root[data-theme="dark"] .layers button[aria-pressed="true"]{color:#0b1118}
+.hint{font-size:12.5px;color:var(--muted);margin:0 0 8px}
+.stage{position:relative;background:var(--mapbg);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+#map{display:block;width:100%;height:min(74vh,720px);min-height:380px;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+#map.drag{cursor:grabbing}
+#map .dong{stroke:var(--mapbg);stroke-width:.5;vector-effect:non-scaling-stroke;cursor:pointer}
+#map .gu{fill:none;stroke:var(--ink2);stroke-opacity:.55;stroke-width:1.1;vector-effect:non-scaling-stroke;pointer-events:none}
+#map .hl{fill:none;vector-effect:non-scaling-stroke;pointer-events:none}
+#map .hov{stroke:var(--ink);stroke-width:1.6}
+#map .sel{stroke:var(--sel);stroke-width:3}
+#map .mk circle{fill:var(--surface);stroke:var(--ink);stroke-width:1.2;vector-effect:non-scaling-stroke}
+#map .mk text{font-size:11px;font-weight:700;fill:var(--ink);text-anchor:middle;dominant-baseline:central;font-family:var(--font)}
+.zoom{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:4px}
+.zoom button{width:34px;height:34px;border:1px solid var(--line);background:var(--surface);border-radius:6px;cursor:pointer;font-size:18px;line-height:1;color:var(--ink)}
+.zoom button.txt{font-size:11px}
+.tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);padding:6px 9px;border-radius:6px;font-size:12.5px;line-height:1.45;max-width:230px;opacity:0;z-index:5}
+.tip b{font-weight:700}
+.legend{position:absolute;left:10px;bottom:10px;background:color-mix(in srgb,var(--surface) 92%,transparent);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:12px;color:var(--ink2);max-width:calc(100% - 70px)}
+.legend h3{font-size:12px;font-weight:700;color:var(--ink);margin-bottom:5px}
+.legend ul{list-style:none;margin:0;padding:0;display:grid;gap:3px}
+.legend li{display:flex;align-items:center;gap:7px}
+.legend i{width:14px;height:10px;border-radius:2px;flex:none;border:1px solid color-mix(in srgb,var(--ink) 12%,transparent)}
+.legend .n{margin-left:auto;padding-left:10px;color:var(--muted);font-variant-numeric:tabular-nums}
+.foot{margin-top:10px;font-size:12.5px;color:var(--muted)}
+</style>
+<section class="card mapcard" aria-label="행정동 지도">
+  <div class="bar">
+    <div class="layers" id="layers" role="group" aria-label="지도에 칠할 값"></div>
+  </div>
+  <p class="hint" id="hint"></p>
+  <div class="stage" id="stage">
+    <svg id="map" role="img" aria-label="서울 행정동별 지도. 오른쪽 목록과 검색으로도 동을 고를 수 있습니다."></svg>
+    <div class="zoom">
+      <button type="button" id="zin" aria-label="확대">+</button>
+      <button type="button" id="zout" aria-label="축소">−</button>
+      <button type="button" id="zreset" class="txt" aria-label="전체 보기">전체</button>
+    </div>
+    <div class="legend" id="legend"></div>
+    <div class="tip" id="tip" role="status"></div>
+  </div>
+  <p class="foot">드래그해서 옮기고, 마우스 휠이나 +/− 버튼으로 확대합니다. 동을 누르면 오른쪽에 자세한 값이 나옵니다.</p>
+</section>
+
+<aside class="side" id="side">
+<style>
+.side{display:grid;gap:16px;min-width:0}
+.panel{padding:14px 14px 12px}
+.panel h2{font-size:15px;font-weight:700;margin-bottom:8px}
+.search{display:flex;gap:6px}
+.search input{flex:1;min-width:0;border:1px solid var(--line);background:var(--bg);border-radius:6px;padding:7px 10px;font-size:14px}
+.dname{font-size:18px;font-weight:700;margin-bottom:2px}
+.dsub{font-size:12.5px;color:var(--muted);margin-bottom:10px}
+.score{display:flex;align-items:baseline;gap:8px;margin-bottom:10px}
+.score .v{font-size:34px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1}
+.score .u{font-size:13px;color:var(--ink2)}
+.score .r{margin-left:auto;font-size:13px;color:var(--ink2);font-variant-numeric:tabular-nums}
+.parts{display:grid;gap:7px;margin-bottom:12px}
+.part .t{display:flex;justify-content:space-between;font-size:12.5px;color:var(--ink2)}
+.part .t span:last-child{font-variant-numeric:tabular-nums;color:var(--ink)}
+.track{height:7px;background:var(--bg);border-radius:4px;overflow:hidden;margin-top:3px;border:1px solid var(--line)}
+.fill{height:100%;background:var(--accent);border-radius:3px}
+.rows{margin:0;display:grid;gap:0}
+.rows div{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-top:1px solid var(--line);font-size:13.5px}
+.rows dt{color:var(--ink2)}
+.rows dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+.pill{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;border:1px solid var(--line);color:var(--ink2)}
+.pill.hot{background:color-mix(in srgb,var(--hot95) 16%,transparent);border-color:color-mix(in srgb,var(--hot95) 45%,transparent);color:var(--ink)}
+.pill.cold{background:color-mix(in srgb,var(--cold95) 16%,transparent);border-color:color-mix(in srgb,var(--cold95) 45%,transparent);color:var(--ink)}
+.list{list-style:none;margin:0;padding:0;max-height:430px;overflow:auto;border-top:1px solid var(--line)}
+.list li{border-bottom:1px solid var(--line)}
+.list button{display:grid;grid-template-columns:26px 1fr auto;gap:8px;align-items:center;width:100%;text-align:left;background:none;border:0;padding:7px 4px;cursor:pointer}
+.list button:hover{background:var(--bg)}
+.list button[aria-current="true"]{background:color-mix(in srgb,var(--sel) 16%,transparent)}
+.list .no{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;text-align:right}
+.list .nm{font-size:14px}
+.list .nm small{color:var(--muted);font-size:12px;margin-left:5px}
+.list .sc{font-variant-numeric:tabular-nums;font-size:14px;font-weight:500}
+.note{padding:12px 14px;font-size:13px;color:var(--ink2)}
+.note summary{cursor:pointer;font-weight:500;color:var(--ink)}
+.note p{margin:8px 0 0}
+.note ul{margin:8px 0 0;padding-left:18px}
+.note li{margin:3px 0}
+</style>
+<section class="card panel" aria-label="동 검색">
+  <h2>동 검색</h2>
+  <div class="search">
+    <input id="q" type="search" list="dl" placeholder="동 이름 (예: 서교동, 성수2가3동)" autocomplete="off" aria-label="동 이름 검색">
+    <datalist id="dl"></datalist>
+  </div>
+</section>
+<section class="card panel" id="detail" aria-live="polite" aria-label="선택한 동"></section>
+<section class="card panel" aria-label="위험 지역 후보 상위 30">
+  <h2>위험 지역 후보 상위 30</h2>
+  <ol class="list" id="top"></ol>
+</section>
+<section class="card note" aria-label="계산 방법">
+  <details>
+    <summary>어떻게 계산했나</summary>
+    <p><b>위험 지수</b>(0~100)는 세 값의 백분위를 가중 평균한 점수입니다.</p>
+    <ul>
+      <li>노출 50%: 생활인구 1만 명당 견인 건수</li>
+      <li>취약 위치 25%: 견인 중 횡단보도, 버스정류장·택시승강장, 보호구역, 점자블록·교통약자시설, 지하철역 출입구 비율(건수가 적은 동이 튀지 않게 서울 평균 쪽으로 보정)</li>
+      <li>주차구역 부족 25%: 견인 지점에서 가장 가까운 전용 주차구역까지 평균 거리(정확한 지번 좌표만 사용)</li>
+    </ul>
+    <p><b>핫스팟</b>은 Getis-Ord Gi*(이웃은 맞닿은 동, 순열 9,999회)로 1만 명당 견인 건수를 분석한 결과입니다. 전체 공간 군집도 Moran's I는 0.390(p=0.0001)입니다. 427개 동을 한꺼번에 검정하므로 다중검정 보정(FDR 5%)을 통과한 동은 별도로 표시합니다.</p>
+    <p><b>한계</b> 견인 기록은 2021~2025년인데 인구는 2026년 10월 평균입니다. 외국인은 빠져 있고, 사고 기록은 쓰지 않았습니다. 주차구역 거리가 멀수록 위험하다는 것은 가설입니다. 노출 값을 빼면 순위가 크게 바뀝니다(상위 30 중 8개만 유지).</p>
+    <p><b>출처</b> 서울시 전동킥보드 견인·주차구역 현황, 서울시 어린이·노인·장애인 보호구역, 서울시 버스정류소와 도시철도 역사, 서울 열린데이터광장 OA-23016 생활인구(서울특별시·KT, 서울시 통신데이터), 행정동 경계(HangJeongDong).</p>
+  </details>
+</section>
+</aside>
+</main>
+
+<script>
+(function(){
+"use strict";
+var $=function(s){return document.querySelector(s)};
+var NS="http://www.w3.org/2000/svg";
+var D=[],META=null,byCode={},mapEl=$("#map"),stage=$("#stage"),tip=$("#tip");
+var paths={},view={x:0,y:0,w:1000,h:800},BASE={w:1000,h:800};
+var layer=null,selCode=null,hovCode=null,gRoot,gMarks,hovP,selP,markers=[];
+
+var GI=[["핫스팟 99%","--hot99"],["핫스팟 95%","--hot95"],["핫스팟 90%","--hot90"],["유의하지 않음","--ns"],["콜드스팟 90%","--cold90"],["콜드스팟 95%","--cold95"],["콜드스팟 99%","--cold99"]];
+var LAYERS=[
+ {id:"risk",label:"위험 지수",f:"risk",unit:"점",dec:1,rk:"rr",kind:"seq",hint:"세 값을 합친 점수(0~100). 짙을수록 위험 후보입니다. 숫자 표시는 상위 10개 동입니다."},
+ {id:"rate",label:"1만 명당 견인",f:"rate",unit:"건",dec:0,rk:"rt",kind:"seq",hint:"생활인구 1만 명당 견인 건수. 사람이 많은 동이 유리해지지 않게 인구로 나눈 값입니다."},
+ {id:"cnt",label:"견인 건수",f:"cnt",unit:"건",dec:0,rk:"rc",kind:"seq",hint:"인구 보정 없이 센 견인 건수입니다. 1만 명당 값과 비교해 보세요."},
+ {id:"gi",label:"핫스팟",f:"gi",unit:"",dec:0,rk:null,kind:"gi",hint:"1만 명당 견인이 이웃 동까지 함께 높으면 붉은색(핫스팟), 낮으면 푸른색(콜드스팟)입니다."}
+];
+
+function fmt(v,d){if(v==null||isNaN(v))return"–";return Number(v).toLocaleString("ko-KR",{minimumFractionDigits:d||0,maximumFractionDigits:d||0})}
+function el(tag,cls,txt){var e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e}
+
+function breaks(L){
+  var v=D.map(function(d){return d[L.f]}).filter(function(x){return x!=null}).sort(function(a,b){return a-b});
+  var n=v.length,q=function(p){return v[Math.floor(p*(n-1))]};
+  L.edges=[v[0],q(.2),q(.4),q(.6),q(.8),v[n-1]];
+}
+function cls(L,x){var e=L.edges,i=0;for(var k=1;k<=4;k++)if(x>=e[k])i++;return i}
+function colorOf(L,d){
+  if(L.kind==="gi"){var g=GI.filter(function(a){return a[0]===d.gi})[0];return"var("+(g?g[1]:"--ns")+")"}
+  var x=d[L.f];return x==null?"var(--none)":"var(--s"+(cls(L,x)+1)+")";
+}
+
+function buildMap(){
+  mapEl.setAttribute("viewBox","0 0 "+META.w+" "+META.h);
+  BASE={w:META.w,h:META.h};view={x:0,y:0,w:META.w,h:META.h};
+  gRoot=document.createElementNS(NS,"g");
+  D.forEach(function(d){
+    var p=document.createElementNS(NS,"path");p.setAttribute("d",d.d);p.setAttribute("class","dong");p.setAttribute("data-c",d.c);
+    gRoot.appendChild(p);paths[d.c]=p;
+  });
+  META.gu.forEach(function(g){var p=document.createElementNS(NS,"path");p.setAttribute("d",g.d);p.setAttribute("class","gu");gRoot.appendChild(p)});
+  hovP=document.createElementNS(NS,"path");hovP.setAttribute("class","hl hov");
+  selP=document.createElementNS(NS,"path");selP.setAttribute("class","hl sel");
+  gMarks=document.createElementNS(NS,"g");gMarks.setAttribute("class","mk");gMarks.style.pointerEvents="none";
+  gRoot.appendChild(hovP);gRoot.appendChild(selP);gRoot.appendChild(gMarks);
+  mapEl.appendChild(gRoot);
+  D.filter(function(d){return d.rr!=null&&d.rr<=10}).sort(function(a,b){return a.rr-b.rr}).forEach(function(d){
+    var g=document.createElementNS(NS,"g");g.setAttribute("data-x",d.cx);g.setAttribute("data-y",d.cy);
+    var c=document.createElementNS(NS,"circle");c.setAttribute("r","10");
+    var t=document.createElementNS(NS,"text");t.textContent=String(d.rr);
+    g.appendChild(c);g.appendChild(t);gMarks.appendChild(g);markers.push(g);
+  });
+}
+function setView(){
+  mapEl.setAttribute("viewBox",view.x.toFixed(1)+" "+view.y.toFixed(1)+" "+view.w.toFixed(1)+" "+view.h.toFixed(1));
+  var s=view.w/BASE.w;
+  markers.forEach(function(g){g.setAttribute("transform","translate("+g.getAttribute("data-x")+" "+g.getAttribute("data-y")+") scale("+s.toFixed(3)+")")});
+}
+function clampView(){
+  view.w=Math.min(BASE.w,Math.max(BASE.w/14,view.w));view.h=view.w*BASE.h/BASE.w;
+  view.x=Math.min(BASE.w+40-view.w,Math.max(-40,view.x));view.y=Math.min(BASE.h+40-view.h,Math.max(-40,view.y));
+}
+function toSvg(cx,cy){
+  var r=mapEl.getBoundingClientRect(),s=Math.min(r.width/view.w,r.height/view.h);
+  var ox=(r.width-view.w*s)/2,oy=(r.height-view.h*s)/2;
+  return{x:view.x+(cx-r.left-ox)/s,y:view.y+(cy-r.top-oy)/s,s:s};
+}
+function zoomAt(f,cx,cy){
+  var p=cx==null?{x:view.x+view.w/2,y:view.y+view.h/2}:toSvg(cx,cy);
+  var nw=Math.min(BASE.w,Math.max(BASE.w/14,view.w/f)),k=nw/view.w;
+  view.x=p.x-(p.x-view.x)*k;view.y=p.y-(p.y-view.y)*k;view.w=nw;clampView();setView();
+}
+function zoomTo(code){
+  var b=paths[code].getBBox(),w=Math.max(b.width,b.height*BASE.w/BASE.h)*3.2;
+  view.w=Math.max(BASE.w/14,Math.min(BASE.w,w));view.h=view.w*BASE.h/BASE.w;
+  view.x=b.x+b.width/2-view.w/2;view.y=b.y+b.height/2-view.h/2;clampView();setView();
+}
+
+function paint(){
+  D.forEach(function(d){paths[d.c].style.fill=colorOf(layer,d)});
+  $("#hint").textContent=layer.hint;
+  gMarks.style.display=layer.id==="risk"?"":"none";
+  document.querySelectorAll("#layers button").forEach(function(b){b.setAttribute("aria-pressed",String(b.dataset.id===layer.id))});
+  legend();
+}
+function legend(){
+  var box=$("#legend");box.textContent="";
+  var h=el("h3",null,layer.kind==="gi"?"핫스팟 분류(Gi*)":layer.label+(layer.unit?" ("+layer.unit+")":"")+" · 5분위");box.appendChild(h);
+  var ul=el("ul");
+  if(layer.kind==="gi"){
+    GI.forEach(function(g){
+      var n=D.filter(function(d){return d.gi===g[0]}).length;
+      var li=el("li");var i=el("i");i.style.background="var("+g[1]+")";li.appendChild(i);li.appendChild(el("span",null,g[0]));li.appendChild(el("span","n",n+"개"));ul.appendChild(li);
+    });
+  }else{
+    for(var k=4;k>=0;k--){
+      var li=el("li");var i=el("i");i.style.background="var(--s"+(k+1)+")";li.appendChild(i);
+      li.appendChild(el("span",null,fmt(layer.edges[k],layer.dec)+" ~ "+fmt(layer.edges[k+1],layer.dec)));ul.appendChild(li);
+    }
+    if(D.some(function(d){return d[layer.f]==null})){
+      var l2=el("li");var i2=el("i");i2.style.background="var(--none)";l2.appendChild(i2);l2.appendChild(el("span",null,"견인 기록 없음"));ul.appendChild(l2);
+    }
+  }
+  box.appendChild(ul);
+}
+
+function giPill(d){
+  var s=el("span","pill"+(d.gi.indexOf("핫")===0?" hot":d.gi.indexOf("콜")===0?" cold":""),d.gi);return s;
+}
+function detail(code){
+  var d=byCode[code],box=$("#detail");box.textContent="";
+  box.appendChild(el("div","dname",d.dn));
+  box.appendChild(el("div","dsub",d.gu+" · 행정동코드 "+d.c));
+  if(d.risk!=null){
+    var sc=el("div","score");sc.appendChild(el("span","v",fmt(d.risk,1)));sc.appendChild(el("span","u","점 / 100"));
+    sc.appendChild(el("span","r","위험 지수 "+d.rr+"위 (426개 동 중)"));box.appendChild(sc);
+    var parts=el("div","parts");
+    [["노출 · 1만 명당 견인 (50%)",d.p1],["취약 위치 비율 (25%)",d.p2],["주차구역 부족 (25%)",d.p3]].forEach(function(a){
+      var p=el("div","part"),t=el("div","t");t.appendChild(el("span",null,a[0]));t.appendChild(el("span",null,"백분위 "+Math.round(a[1]*100)));
+      var tr=el("div","track"),fl=el("div","fill");fl.style.width=Math.round(a[1]*100)+"%";tr.appendChild(fl);p.appendChild(t);p.appendChild(tr);parts.appendChild(p);
+    });
+    box.appendChild(parts);
+  }else{
+    box.appendChild(el("p","dsub","견인 기록이 없어 위험 지수를 계산하지 않았습니다."));
+  }
+  var dl=el("dl","rows");
+  function row(k,v){var r=el("div"),a=el("dt",null,k),b=el("dd");if(typeof v==="string")b.textContent=v;else b.appendChild(v);r.appendChild(a);r.appendChild(b);dl.appendChild(r)}
+  row("견인 건수",fmt(d.cnt)+"건"+(d.rc!=null&&d.cnt>0?" ("+d.rc+"위)":""));
+  row("1만 명당 견인",fmt(d.rate,1)+"건"+(d.cnt>0?" ("+d.rt+"위)":""));
+  row("생활인구(10월 평균)",fmt(d.pop)+"명");
+  row("취약 위치 견인 비율(보정)",d.vul==null?"–":fmt(d.vul*100,1)+"%");
+  row("가까운 주차구역까지 평균 거리",d.dist==null?"–":fmt(d.dist)+" m");
+  row("전용 주차구역 · 보호구역",d.pk+"곳 · "+d.pz+"곳");
+  var g=el("span");g.appendChild(giPill(d));if(d.gi!=="유의하지 않음"&&d.fdr){g.appendChild(document.createTextNode(" "));g.appendChild(el("span","pill","보정 후에도 유의"))}
+  row("핫스팟 분류",g);
+  box.appendChild(dl);
+}
+function select(code,zoom){
+  selCode=code;selP.setAttribute("d",paths[code].getAttribute("d"));detail(code);
+  document.querySelectorAll("#top button").forEach(function(b){b.setAttribute("aria-current",String(b.dataset.c===code))});
+  var cur=document.querySelector('#top button[aria-current="true"]');
+  if(cur){var ul=$("#top"),t=cur.offsetTop,h=cur.offsetHeight;if(t<ul.scrollTop||t+h>ul.scrollTop+ul.clientHeight)ul.scrollTop=Math.max(0,t-ul.clientHeight/2)}
+  if(zoom)zoomTo(code);
+}
+
+function showTip(d,x,y){
+  tip.textContent="";tip.appendChild(el("b",null,d.n));
+  var v=layer.kind==="gi"?d.gi:(d[layer.f]==null?"견인 기록 없음":fmt(d[layer.f],layer.dec)+layer.unit+(layer.rk&&d[layer.rk]!=null?" · "+d[layer.rk]+"위":""));
+  tip.appendChild(document.createElement("br"));tip.appendChild(document.createTextNode(layer.label+": "+v));
+  var r=stage.getBoundingClientRect(),lx=x-r.left+14,ly=y-r.top+14;
+  tip.style.opacity="1";var w=tip.offsetWidth,h=tip.offsetHeight;
+  if(lx+w>r.width-6)lx=x-r.left-w-14;if(ly+h>r.height-6)ly=y-r.top-h-14;
+  tip.style.left=Math.max(4,lx)+"px";tip.style.top=Math.max(4,ly)+"px";
+}
+function hideTip(){tip.style.opacity="0";hovCode=null;hovP.setAttribute("d","")}
+
+function interact(){
+  var drag=null,moved=false,suppress=false;
+  mapEl.addEventListener("pointerdown",function(e){
+    if(e.button!==0&&e.pointerType==="mouse")return;
+    drag={id:e.pointerId,x:e.clientX,y:e.clientY,vx:view.x,vy:view.y,on:false};
+  });
+  mapEl.addEventListener("pointermove",function(e){
+    if(drag&&drag.id===e.pointerId){
+      var dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+      if(!drag.on&&Math.hypot(dx,dy)>5){drag.on=true;moved=true;mapEl.classList.add("drag");try{mapEl.setPointerCapture(e.pointerId)}catch(_){ }hideTip()}
+      if(drag.on){var s=toSvg(0,0).s;view.x=drag.vx-dx/s;view.y=drag.vy-dy/s;clampView();setView();return}
+    }
+    if(e.pointerType==="touch")return;
+    var c=e.target&&e.target.getAttribute&&e.target.getAttribute("data-c");
+    if(c&&byCode[c]){if(c!==hovCode){hovCode=c;hovP.setAttribute("d",paths[c].getAttribute("d"))}showTip(byCode[c],e.clientX,e.clientY)}else hideTip();
+  });
+  function end(e){
+    if(drag&&drag.id===e.pointerId){if(drag.on){suppress=true;setTimeout(function(){suppress=false},0)}drag=null;moved=false;mapEl.classList.remove("drag")}
+  }
+  mapEl.addEventListener("pointerup",end);mapEl.addEventListener("pointercancel",end);
+  mapEl.addEventListener("pointerleave",function(e){if(e.pointerType!=="touch")hideTip()});
+  mapEl.addEventListener("click",function(e){
+    if(suppress)return;var c=e.target.getAttribute&&e.target.getAttribute("data-c");if(c&&byCode[c])select(c,false);
+  });
+  mapEl.addEventListener("wheel",function(e){e.preventDefault();zoomAt(e.deltaY<0?1.25:1/1.25,e.clientX,e.clientY)},{passive:false});
+  $("#zin").addEventListener("click",function(){zoomAt(1.6)});
+  $("#zout").addEventListener("click",function(){zoomAt(1/1.6)});
+  $("#zreset").addEventListener("click",function(){view={x:0,y:0,w:BASE.w,h:BASE.h};setView()});
+}
+
+function sideLists(){
+  var dl=$("#dl");D.slice().sort(function(a,b){return a.n<b.n?-1:1}).forEach(function(d){var o=document.createElement("option");o.value=d.n;dl.appendChild(o)});
+  var top=D.filter(function(d){return d.rr!=null&&d.rr<=30}).sort(function(a,b){return a.rr-b.rr}),ol=$("#top");
+  top.forEach(function(d){
+    var li=el("li"),b=el("button");b.type="button";b.dataset.c=d.c;
+    b.appendChild(el("span","no",String(d.rr)));
+    var nm=el("span","nm",d.dn);nm.appendChild(el("small",null,d.gu));b.appendChild(nm);
+    b.appendChild(el("span","sc",fmt(d.risk,1)));
+    b.addEventListener("click",function(){select(d.c,true)});li.appendChild(b);ol.appendChild(li);
+  });
+  $("#q").addEventListener("change",function(){
+    var v=this.value.trim();if(!v)return;
+    var m=D.filter(function(d){return d.n===v})[0]||D.filter(function(d){return d.dn===v})[0]||D.filter(function(d){return d.n.indexOf(v)>=0})[0];
+    if(m)select(m.c,true);
+  });
+}
+function layerButtons(){
+  var box=$("#layers");
+  LAYERS.forEach(function(L){
+    var b=el("button",null,L.label);b.type="button";b.dataset.id=L.id;b.setAttribute("aria-pressed","false");
+    b.addEventListener("click",function(){layer=L;paint()});box.appendChild(b);
+  });
+}
+
+Promise.all([fetch("dongs.json").then(function(r){if(!r.ok)throw new Error(r.status);return r.json()}),fetch("meta.json").then(function(r){if(!r.ok)throw new Error(r.status);return r.json()})])
+.then(function(res){
+  D=res[0];META=res[1];D.forEach(function(d){byCode[d.c]=d});
+  LAYERS.forEach(function(L){if(L.kind==="seq")breaks(L)});
+  layer=LAYERS[0];
+  layerButtons();buildMap();interact();sideLists();paint();setView();
+  var first=D.filter(function(d){return d.rr===1})[0];select(first.c,false);
+}).catch(function(err){
+  var p=el("p","note","지도 데이터를 불러오지 못했습니다. dongs.json과 meta.json이 index.html과 같은 폴더에 있는지 확인하세요. ("+err.message+")");
+  stage.textContent="";stage.appendChild(p);
+});
+})();
+</script>
+</body>
+</html>
