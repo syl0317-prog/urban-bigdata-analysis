@@ -68,6 +68,7 @@ python extra_analysis.py
   - 주차구역 거리는 INFORM 위험 지수의 '대응역량 부족'에 해당하지만, 견인이 많은 곳에 주차구역이 이미 있어 지수에 합치면 방치 정도가 반영되지 않음 → 정책 처방 축으로 분리
   - 비교안: INFORM식 3차원 기하평균, 백분위 가중 평균(0.5/0.25/0.25) — `risk_index.csv`의 `비교_*` 열
 - **정책 대상지**: 위험 상위 30개 동 중 주차구역 400m 이상 → 증설 후보, 400m 미만 → 집중 수거·순찰, FDR 유의 핫스팟 → 집중 수거·순찰, 보호구역·교통약자시설 견인 상위 20개 동 → 점검 대상
+- **건수 적은 동**: 누적 견인 30건 미만(연 7건 미만) 17개 동은 비율이 불안정해 `건수적음=True`로 표시하고, 지도에 빗금으로 그리며, 후보 순위(`후보_순위`)에서 뺌 (현재 17개 동 모두 위험지수 397위 이하라 상위 30 후보에는 영향 없음)
 - 출력: `risk_index.csv`, `risk_candidates.csv`, `policy_targets.csv`, `validation.csv`, `figures/map_*.png`
 
 ## 🔁 보조 분석 (`extra_analysis.py`)
@@ -75,3 +76,8 @@ python extra_analysis.py
 - `roadview_checklist.csv` — 위험 상위 10개 동의 최다 견인 지점 20곳 + 카카오맵 로드뷰 링크 (현장 확인 결과를 직접 기입)
 - `time_year_dong.csv`, `time_weekday_dong.csv`, `time_month.csv` — 연도·요일·월별 집계, `figures/chart_monthly.png`, `figures/chart_weekday.png`
 - 주의: 견인은 평일 하루 약 240건, 주말 약 10건 → 신고일은 실제 방치 시점보다 행정 처리 일정을 반영
+- 순위 기준은 `hotspot_risk.py`의 `후보_순위` (건수 적은 동 제외)
+
+## 📝 조사 자료 (`docs/`)
+- [`docs/pm_operator_response.md`](docs/pm_operator_response.md) — PM 운영사·서울시·타 지자체의 방치 대응, 입법 동향(PM 기본법), 시장 변화, 우리 분석과의 연결점 및 출처
+- 우리 견인 데이터는 서울시가 직접 견인한 건만 포함하고, 유예시간 안에 업체가 스스로 치운 건(약 18만 건)은 빠져 있음 → 해석 시 한계로 명시

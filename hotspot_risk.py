@@ -49,6 +49,7 @@ PERM = 9999
 K_SHRINK = 50
 WALK_M = 400      # 보행 5분권 (도보 약 80m/분)
 TOP_N = 30
+LOW_N = 30        # 누적 견인 30건 미만(연 약 7건 미만) 동은 비율이 불안정 → 지도에 빗금, 후보에서 제외
 VUL = ["견인_횡단보도", "견인_버스정류장·택시승강장", "견인_보호구역", "견인_점자블록·교통약자시설", "견인_지하철역 출입구"]
 
 # 색 (dataviz 기본 팔레트: 순차=파랑 한 색조, 발산=빨강↔파랑 + 회색 중립, 범주=고정 순서)
@@ -72,6 +73,7 @@ tw = pd.read_csv("tow_with_dong.csv", dtype={"행정동코드": str}, usecols=["
 dist_ok = tw[tw["상태"] == "ok"].groupby("행정동코드")["주차구역거리m"].mean()
 g["주차구역거리m_정밀"] = g["행정동코드"].map(dist_ok)
 has = g["견인건수"] > 0
+g["건수적음"] = g["견인건수"] < LOW_N
 
 # ---------- 위험 지수 (기본안: 위해 × 취약성) ----------
 n = g["견인건수"].astype(float)
@@ -81,6 +83,8 @@ g["취약위치비율_보정"] = (vul + K_SHRINK * p0) / (n + K_SHRINK)
 g["취약위치견인_1만명당"] = (g["견인_1만명당"] * g["취약위치비율_보정"]).round(2)
 g["위험지수"] = np.where(has, g["취약위치견인_1만명당"].rank(pct=True) * 100, np.nan).round(1)
 g["위험지수_순위"] = g["위험지수"].rank(ascending=False, method="min")
+# 위험 지역 후보 순위: 건수가 적은 동은 제외하고 매김
+g["후보_순위"] = g["위험지수"].where(~g["건수적음"]).rank(ascending=False, method="min")
 g["건수_순위"] = g["견인건수"].rank(ascending=False, method="min")
 g["보정_순위"] = g["견인_1만명당"].rank(ascending=False, method="min")
 
@@ -96,7 +100,9 @@ pct = {k: g[c].rank(pct=True) for k, c in
        {"노출": "견인_1만명당", "취약": "취약위치비율_보정", "주차": "주차구역거리m_정밀"}.items()}
 g["비교_가중3"] = np.where(has, (0.5 * pct["노출"] + 0.25 * pct["취약"] + 0.25 * pct["주차"]) * 100, np.nan).round(1)
 
-top = set(g.nsmallest(TOP_N, "위험지수_순위")["행정동코드"])
+top = set(g.nsmallest(TOP_N, "후보_순위")["행정동코드"])
+print(f"[건수 적은 동] 누적 {LOW_N}건 미만: {int(g['건수적음'].sum())}개 동 (후보에서 제외, 지도에 빗금) · "
+      f"이들 중 위험지수 상위 {TOP_N}위 안에 있던 동: {int((g['건수적음'] & (g['위험지수_순위'] <= TOP_N)).sum())}개")
 print("[지표 간 순위 상관] 노출-주차거리 %.2f · 노출-취약 %.2f · 취약-주차거리 %.2f"
       % (pct["노출"].corr(pct["주차"]), pct["노출"].corr(pct["취약"]), pct["취약"].corr(pct["주차"])))
 print(f"\n[위험 지수 민감도] 기본안(위해×취약성) 대비")
@@ -189,15 +195,15 @@ print("\n[타당성 점검 — 보행 밀집 시설 밀도]"); print(val.to_stri
 # ---------- 저장 ----------
 out_cols = ["행정동코드", "행정동명", "자치구", "행정동", "견인건수", "생활인구_평균", "견인_1만명당",
             "취약위치비율_보정", "취약위치견인_1만명당", "주차구역거리m_정밀", "주차구역수", "보호구역수",
-            "위험지수", "위험지수_순위", "건수_순위", "보정_순위", "비교_INFORM3", "비교_가중3",
+            "위험지수", "위험지수_순위", "후보_순위", "건수적음", "건수_순위", "보정_순위", "비교_INFORM3", "비교_가중3",
             "Gi_z", "Gi_p", "Gi_분류", "Gi_FDR유의", "정책유형"]
 res = g[out_cols].copy()
 for c in ["취약위치비율_보정", "Gi_z", "Gi_p"]:
     res[c] = res[c].round(4)
 res["주차구역거리m_정밀"] = res["주차구역거리m_정밀"].round(0)
 res.sort_values("위험지수_순위").to_csv("risk_index.csv", index=False, encoding="utf-8-sig")
-res.sort_values("위험지수_순위").head(TOP_N)[
-    ["위험지수_순위", "행정동명", "위험지수", "취약위치견인_1만명당", "견인건수", "건수_순위", "견인_1만명당", "보정_순위",
+res[res["행정동코드"].isin(top)].sort_values("후보_순위")[
+    ["후보_순위", "위험지수_순위", "행정동명", "위험지수", "취약위치견인_1만명당", "견인건수", "건수_순위", "견인_1만명당", "보정_순위",
      "취약위치비율_보정", "주차구역거리m_정밀", "Gi_분류", "Gi_FDR유의", "정책유형"]
 ].to_csv("risk_candidates.csv", index=False, encoding="utf-8-sig")
 
@@ -224,7 +230,12 @@ def base_map(ax, colors):
     gu.boundary.plot(ax=ax, color=INK2, linewidth=0.6)
     ax.set_axis_off()
 
-def draw_seq(ax, col, title, unit, sub=None):
+def hatch_low(ax, handles):
+    low = g[g["건수적음"]]
+    low.plot(ax=ax, facecolor="none", edgecolor=INK2, hatch="////", linewidth=0)
+    handles.append(Patch(facecolor="none", edgecolor=INK2, hatch="////", label=f"누적 {LOW_N}건 미만 ({len(low)}개 동)\n— 비율 불안정, 해석 주의"))
+
+def draw_seq(ax, col, title, unit, sub=None, low=False):
     s = g[col].values.astype(float)
     idx, labels = quantile_classes(s)
     colors = np.array(SEQ5)[idx]
@@ -234,6 +245,8 @@ def draw_seq(ax, col, title, unit, sub=None):
     h = [Patch(facecolor=c, edgecolor="none", label=l) for c, l in zip(SEQ5, labels)][::-1]
     if np.isnan(s).any():
         h.append(Patch(facecolor="#e1e0d9", edgecolor="none", label="견인 없음"))
+    if low:
+        hatch_low(ax, h)
     legend_right(ax, h, f"{unit} (5분위)")
 
 def number_top(ax, top_df, list_title, extra=None):
@@ -254,7 +267,7 @@ def save(fig, name):
 fig, (a1, a2) = plt.subplots(1, 2, figsize=(19, 7.2), facecolor=SURFACE)
 fig.subplots_adjust(wspace=0.45)
 draw_seq(a1, "견인건수", "견인 건수", "건", "2021.7~2025.12 누적 · 번호는 상위 5개 동")
-draw_seq(a2, "견인_1만명당", "생활인구 1만 명당 견인 건수", "건/1만 명", "생활인구로 보정 · 번호는 상위 5개 동")
+draw_seq(a2, "견인_1만명당", "생활인구 1만 명당 견인 건수", "건/1만 명", "생활인구로 보정 · 번호는 상위 5개 동", low=True)
 number_top(a1, g.nlargest(5, "견인건수"), "상위 5")
 number_top(a2, g.nlargest(5, "견인_1만명당"), "상위 5")
 fig.text(0.13, 0.04, "생활인구: 서울 열린데이터광장 OA-23016 [내국인] 2026년 10월 평균 · 견인: 서울시 전동킥보드 견인 현황",
@@ -281,8 +294,8 @@ save(fig, "map_hotspot_gi.png")
 # 3) 위험 지수
 fig, ax = plt.subplots(figsize=(10, 7.2), facecolor=SURFACE)
 draw_seq(ax, "위험지수", "PM 방치 보행 위험 지수 (0~100)",
-         "점", "위험 = 위해(1만 명당 견인) × 취약성(취약 위치 비율) · 서울 427개 동 중 백분위")
-number_top(ax, g.nsmallest(10, "위험지수_순위"), "위험 지역 후보 상위 10")
+         "점", "위험 = 위해(1만 명당 견인) × 취약성(취약 위치 비율) · 서울 427개 동 중 백분위", low=True)
+number_top(ax, g.nsmallest(10, "후보_순위"), "위험 지역 후보 상위 10")
 save(fig, "map_risk_index.png")
 
 # 4) 정책 대상지
@@ -301,6 +314,6 @@ titles(ax, "정책별 대상지",
 save(fig, "map_policy.png")
 
 print("\n[위험 지역 후보 상위 15]")
-print(res.sort_values("위험지수_순위").head(15)[["위험지수_순위", "행정동명", "위험지수", "건수_순위", "보정_순위",
+print(res.sort_values("후보_순위").head(15)[["후보_순위", "위험지수_순위", "행정동명", "위험지수", "건수_순위", "보정_순위",
                                                "주차구역거리m_정밀", "정책유형"]].to_string(index=False))
 print("\n저장: risk_index.csv, risk_candidates.csv, policy_targets.csv, validation.csv, figures/*.png")

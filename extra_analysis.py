@@ -32,7 +32,7 @@ w = pd.read_csv("tow_with_dong.csv", dtype={"행정동코드": str, "번호": st
 w["신고일"] = pd.to_datetime(w["신고일"])
 w["연도"], w["월"], w["요일"] = w["신고일"].dt.year, w["신고일"].dt.month, w["신고일"].dt.dayofweek
 risk = pd.read_csv("risk_index.csv", dtype={"행정동코드": str})
-names = risk.set_index("행정동코드")[["자치구", "행정동", "위험지수", "위험지수_순위"]]
+names = risk.set_index("행정동코드")[["자치구", "행정동", "견인건수", "건수적음", "위험지수", "후보_순위"]].rename(columns={"견인건수": "동_견인건수"})
 geo = pd.read_csv("tow_geocoded_final.csv", dtype=str)[["주소", "x경도", "y위도"]]
 
 # ---------- 반복 방치 지점 ----------
@@ -52,28 +52,28 @@ cols = ["순위", "주소", "자치구", "행정동", "견인건수", "반복연
 rep[cols].to_csv("repeat_hotspots.csv", index=False, encoding="utf-8-sig")
 print(f"[반복 방치 지점] 누적 {REPEAT_MIN_N}건 이상·{REPEAT_MIN_YEARS}개 연도 이상: {len(rep)}곳 "
       f"(정밀 좌표 주소 {len(agg):,}곳의 {len(rep) / len(agg):.1%}, 견인 {rep['견인건수'].sum() / len(ok):.1%})")
-print("  위험 상위 30개 동 안에 있는 지점:", int((rep["위험지수_순위"] <= 30).sum()))
+print("  위험 상위 30개 동 안에 있는 지점:", int((rep["후보_순위"] <= 30).sum()))
 print(rep[cols[:9]].head(10).to_string(index=False))
 
 # ---------- 로드뷰 확인 목록 ----------
-top10 = names.sort_values("위험지수_순위").head(10).index
+top10 = names.sort_values("후보_순위").head(10).index
 chk = (agg[agg["행정동코드"].isin(top10)].sort_values("견인건수", ascending=False)
-       .groupby("행정동코드").head(2).sort_values(["위험지수_순위", "견인건수"], ascending=[True, False]))
+       .groupby("행정동코드").head(2).sort_values(["후보_순위", "견인건수"], ascending=[True, False]))
 chk["로드뷰"] = "https://map.kakao.com/link/roadview/" + chk["y위도"] + "," + chk["x경도"]
 chk["지도"] = "https://map.kakao.com/link/map/" + chk["주소"].str.replace(",", " ") + "," + chk["y위도"] + "," + chk["x경도"]
 chk["확인 결과(직접 기입)"] = ""
-chk[["위험지수_순위", "자치구", "행정동", "주소", "견인건수", "주요위치유형", "로드뷰", "지도", "확인 결과(직접 기입)"]] \
+chk[["후보_순위", "자치구", "행정동", "주소", "견인건수", "주요위치유형", "로드뷰", "지도", "확인 결과(직접 기입)"]] \
     .to_csv("roadview_checklist.csv", index=False, encoding="utf-8-sig")
 print(f"\n[로드뷰 확인 목록] 위험 상위 10개 동 × 최다 견인 지점 2곳 = {len(chk)}곳")
 
 # ---------- 연도·월·요일 집계 ----------
 yd = w.pivot_table(index="행정동코드", columns="연도", values="번호", aggfunc="size", fill_value=0)
 yd.columns = [f"{c}년" for c in yd.columns]
-names.join(yd, how="right").reset_index().sort_values("위험지수_순위") \
+names.join(yd, how="right").reset_index().sort_values("후보_순위") \
     .to_csv("time_year_dong.csv", index=False, encoding="utf-8-sig")
 wd = w.pivot_table(index="행정동코드", columns="요일", values="번호", aggfunc="size", fill_value=0)
 wd.columns = WEEKDAY
-names.join(wd, how="right").reset_index().sort_values("위험지수_순위") \
+names.join(wd, how="right").reset_index().sort_values("후보_순위") \
     .to_csv("time_weekday_dong.csv", index=False, encoding="utf-8-sig")
 mon = w.groupby(w["신고일"].dt.to_period("M")).size().rename("견인건수")
 mon.index = mon.index.astype(str)
