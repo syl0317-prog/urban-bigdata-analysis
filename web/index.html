@@ -13,7 +13,7 @@
   --bg:#f5f4f0; --surface:#ffffff; --mapbg:#fbfaf7; --ink:#16202c; --ink2:#4a5664; --muted:#76818d; --line:#dedcd5; --accent:#1c5cab;
   --s1:#cde2fb; --s2:#86b6ef; --s3:#3987e5; --s4:#1c5cab; --s5:#0d366b; --none:#e4e2dc;
   --hot99:#b42a2a; --hot95:#e34948; --hot90:#f2a3a2; --ns:#eeede9; --cold90:#9ec5f4; --cold95:#3987e5; --cold99:#184f95;
-  --sel:#d9822b;
+  --sel:#d9822b; --pol1:#d9822b; --pol2:#1c5cab;
   --font:"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
   color-scheme:light;
 }
@@ -21,12 +21,12 @@
   --bg:#0f141a; --surface:#171e26; --mapbg:#121820; --ink:#e8edf2; --ink2:#aab4bf; --muted:#8792a0; --line:#2a333d; --accent:#6aa7ee;
   --s1:#17365f; --s2:#1f5398; --s3:#2f78d0; --s4:#6aa7ee; --s5:#bcd9fb; --none:#2a3038;
   --hot99:#ff7070; --hot95:#d65555; --hot90:#7d3e3e; --ns:#232a32; --cold90:#2b4f7e; --cold95:#4a8ae0; --cold99:#8fc1ff;
-  --sel:#f0a04b; color-scheme:dark;}}
+  --sel:#f0a04b; --pol1:#f0a04b; --pol2:#6aa7ee; color-scheme:dark;}}
 :root[data-theme="dark"]{
   --bg:#0f141a; --surface:#171e26; --mapbg:#121820; --ink:#e8edf2; --ink2:#aab4bf; --muted:#8792a0; --line:#2a333d; --accent:#6aa7ee;
   --s1:#17365f; --s2:#1f5398; --s3:#2f78d0; --s4:#6aa7ee; --s5:#bcd9fb; --none:#2a3038;
   --hot99:#ff7070; --hot95:#d65555; --hot90:#7d3e3e; --ns:#232a32; --cold90:#2b4f7e; --cold95:#4a8ae0; --cold99:#8fc1ff;
-  --sel:#f0a04b; color-scheme:dark;}
+  --sel:#f0a04b; --pol1:#f0a04b; --pol2:#6aa7ee; color-scheme:dark;}
 *{box-sizing:border-box}
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font-family:var(--font);font-size:15px;line-height:1.55;-webkit-text-size-adjust:100%}
@@ -47,7 +47,7 @@ h1,h2,h3{text-wrap:balance;margin:0}
 </style>
 <h1>서울 PM 방치 위험 지도</h1>
 <p>행정동 427개 · 견인 기록 2021.7~2025.12 · 생활인구 2026년 10월 평균</p>
-<p class="warn">사고 기록 없이 만든 <strong>위험 지역 후보</strong>입니다. 견인 신고가 많고 취약한 위치에 몰려 있으며 전용 주차구역이 먼 동을 찾는 데 쓰세요.</p>
+<p class="warn">사고 기록 없이 만든 <strong>위험 지역 후보</strong>입니다. 견인이 많고 횡단보도·정류장·보호구역 같은 취약한 위치에 몰린 동을 찾는 데 쓰세요.</p>
 </header>
 
 <main class="app" id="app">
@@ -67,6 +67,7 @@ h1,h2,h3{text-wrap:balance;margin:0}
 #map{display:block;width:100%;height:min(74vh,720px);min-height:380px;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
 #map.drag{cursor:grabbing}
 #map .dong{stroke:var(--mapbg);stroke-width:.5;vector-effect:non-scaling-stroke;cursor:pointer}
+#map .lo{stroke:var(--ink2);stroke-width:.4;stroke-opacity:.5;vector-effect:non-scaling-stroke;pointer-events:none}
 #map .gu{fill:none;stroke:var(--ink2);stroke-opacity:.55;stroke-width:1.1;vector-effect:non-scaling-stroke;pointer-events:none}
 #map .hl{fill:none;vector-effect:non-scaling-stroke;pointer-events:none}
 #map .hov{stroke:var(--ink);stroke-width:1.6}
@@ -159,14 +160,15 @@ h1,h2,h3{text-wrap:balance;margin:0}
 <section class="card note" aria-label="계산 방법">
   <details>
     <summary>어떻게 계산했나</summary>
-    <p><b>위험 지수</b>(0~100)는 세 값의 백분위를 가중 평균한 점수입니다.</p>
+    <p><b>위험 지수</b>(0~100)는 UNDRR의 위험 = 위해 × 취약성 개념을 따릅니다.</p>
     <ul>
-      <li>노출 50%: 생활인구 1만 명당 견인 건수</li>
-      <li>취약 위치 25%: 견인 중 횡단보도, 버스정류장·택시승강장, 보호구역, 점자블록·교통약자시설, 지하철역 출입구 비율(건수가 적은 동이 튀지 않게 서울 평균 쪽으로 보정)</li>
-      <li>주차구역 부족 25%: 견인 지점에서 가장 가까운 전용 주차구역까지 평균 거리(정확한 지번 좌표만 사용)</li>
+      <li>위해: 생활인구 1만 명당 견인 건수</li>
+      <li>취약성: 견인 중 횡단보도, 버스정류장·택시승강장, 보호구역, 점자블록·교통약자시설, 지하철역 출입구 비율(건수가 적은 동이 튀지 않게 서울 평균 쪽으로 보정)</li>
+      <li>주차구역 거리는 지수에 넣지 않고 정책 처방 기준으로 따로 씁니다. 견인이 많은 곳엔 주차구역이 이미 있어 합치면 방치 정도가 가려지기 때문입니다.</li>
     </ul>
-    <p><b>핫스팟</b>은 Getis-Ord Gi*(이웃은 맞닿은 동, 순열 9,999회)로 1만 명당 견인 건수를 분석한 결과입니다. 전체 공간 군집도 Moran's I는 0.390(p=0.0001)입니다. 427개 동을 한꺼번에 검정하므로 다중검정 보정(FDR 5%)을 통과한 동은 별도로 표시합니다.</p>
-    <p><b>한계</b> 견인 기록은 2021~2025년인데 인구는 2026년 10월 평균입니다. 외국인은 빠져 있고, 사고 기록은 쓰지 않았습니다. 주차구역 거리가 멀수록 위험하다는 것은 가설입니다. 노출 값을 빼면 순위가 크게 바뀝니다(상위 30 중 8개만 유지).</p>
+    <p><b>정책 유형</b> 위험 상위 30개 동 중 주차구역이 400m 이상 떨어진 곳은 증설 후보, 그보다 가까운 곳과 FDR 유의 핫스팟은 집중 수거·순찰 대상입니다.</p>
+    <p><b>핫스팟</b>은 Getis-Ord Gi*(이웃은 맞닿은 동, 순열 9,999회)로 1만 명당 견인 건수를 분석한 결과입니다. 전체 공간 군집도 Moran's I는 1만 명당 견인 0.390, 위험 지수 0.457(둘 다 p=0.0001)입니다. 427개 동을 한꺼번에 검정하므로 다중검정 보정(FDR 5%)을 통과한 동(41개)은 별도로 표시합니다.</p>
+    <p><b>한계</b> 견인 기록은 2021~2025년인데 인구는 2026년 10월 평균입니다. 외국인은 빠져 있고 사고 기록은 쓰지 않았습니다. 서울시가 직접 견인한 건만 있어 업체가 스스로 치운 건은 빠져 있습니다. 견인 신고일은 실제 방치 시점보다 행정 처리 일정을 반영할 수 있습니다.</p>
     <p><b>출처</b> 서울시 전동킥보드 견인·주차구역 현황, 서울시 어린이·노인·장애인 보호구역, 서울시 버스정류소와 도시철도 역사, 서울 열린데이터광장 OA-23016 생활인구(서울특별시·KT, 서울시 통신데이터), 행정동 경계(HangJeongDong).</p>
   </details>
 </section>
@@ -180,13 +182,15 @@ var $=function(s){return document.querySelector(s)};
 var NS="http://www.w3.org/2000/svg";
 var D=[],META=null,byCode={},mapEl=$("#map"),stage=$("#stage"),tip=$("#tip");
 var paths={},view={x:0,y:0,w:1000,h:800},BASE={w:1000,h:800};
+var POL=[["주차구역 증설 후보","--pol1"],["집중 수거·순찰 대상","--pol2"],["해당 없음","--none"]];
 var layer=null,selCode=null,hovCode=null,gRoot,gMarks,hovP,selP,markers=[];
 
 var GI=[["핫스팟 99%","--hot99"],["핫스팟 95%","--hot95"],["핫스팟 90%","--hot90"],["유의하지 않음","--ns"],["콜드스팟 90%","--cold90"],["콜드스팟 95%","--cold95"],["콜드스팟 99%","--cold99"]];
 var LAYERS=[
- {id:"risk",label:"위험 지수",f:"risk",unit:"점",dec:1,rk:"rr",kind:"seq",hint:"세 값을 합친 점수(0~100). 짙을수록 위험 후보입니다. 숫자 표시는 상위 10개 동입니다."},
+ {id:"risk",label:"위험 지수",f:"risk",unit:"점",dec:1,rk:"rr",kind:"seq",hint:"위해(1만 명당 견인) × 취약성(취약 위치 비율)을 합친 점수(0~100)입니다. 숫자는 후보 순위 상위 10개 동, 빗금은 견인 30건 미만 동입니다."},
  {id:"rate",label:"1만 명당 견인",f:"rate",unit:"건",dec:0,rk:"rt",kind:"seq",hint:"생활인구 1만 명당 견인 건수. 사람이 많은 동이 유리해지지 않게 인구로 나눈 값입니다."},
  {id:"cnt",label:"견인 건수",f:"cnt",unit:"건",dec:0,rk:"rc",kind:"seq",hint:"인구 보정 없이 센 견인 건수입니다. 1만 명당 값과 비교해 보세요."},
+ {id:"pol",label:"정책 유형",f:"pol",unit:"",dec:0,rk:null,kind:"cat",hint:"위험 상위 30개 동을 주차구역 거리 등으로 나눈 정책 유형입니다. 회색은 해당 없음입니다."},
  {id:"gi",label:"핫스팟",f:"gi",unit:"",dec:0,rk:null,kind:"gi",hint:"1만 명당 견인이 이웃 동까지 함께 높으면 붉은색(핫스팟), 낮으면 푸른색(콜드스팟)입니다."}
 ];
 
@@ -200,6 +204,7 @@ function breaks(L){
 }
 function cls(L,x){var e=L.edges,i=0;for(var k=1;k<=4;k++)if(x>=e[k])i++;return i}
 function colorOf(L,d){
+  if(L.kind==="cat"){var q=POL.filter(function(a){return a[0]===d.pol})[0];return"var("+(q?q[1]:"--none")+")"}
   if(L.kind==="gi"){var g=GI.filter(function(a){return a[0]===d.gi})[0];return"var("+(g?g[1]:"--ns")+")"}
   var x=d[L.f];return x==null?"var(--none)":"var(--s"+(cls(L,x)+1)+")";
 }
@@ -207,11 +212,15 @@ function colorOf(L,d){
 function buildMap(){
   mapEl.setAttribute("viewBox","0 0 "+META.w+" "+META.h);
   BASE={w:META.w,h:META.h};view={x:0,y:0,w:META.w,h:META.h};
+  var defs=document.createElementNS(NS,"defs");
+  defs.innerHTML='<pattern id="hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="var(--mapbg)"/><line x1="0" y1="0" x2="0" y2="5" stroke="var(--ink2)" stroke-width="1.4"/></pattern>';
+  mapEl.appendChild(defs);
   gRoot=document.createElementNS(NS,"g");
   D.forEach(function(d){
     var p=document.createElementNS(NS,"path");p.setAttribute("d",d.d);p.setAttribute("class","dong");p.setAttribute("data-c",d.c);
     gRoot.appendChild(p);paths[d.c]=p;
   });
+  D.filter(function(d){return d.low}).forEach(function(d){var p=document.createElementNS(NS,"path");p.setAttribute("d",d.d);p.setAttribute("class","lo");p.setAttribute("fill","url(#hatch)");p.setAttribute("fill-opacity",".55");gRoot.appendChild(p)});
   META.gu.forEach(function(g){var p=document.createElementNS(NS,"path");p.setAttribute("d",g.d);p.setAttribute("class","gu");gRoot.appendChild(p)});
   hovP=document.createElementNS(NS,"path");hovP.setAttribute("class","hl hov");
   selP=document.createElementNS(NS,"path");selP.setAttribute("class","hl sel");
@@ -259,9 +268,11 @@ function paint(){
 }
 function legend(){
   var box=$("#legend");box.textContent="";
-  var h=el("h3",null,layer.kind==="gi"?"핫스팟 분류(Gi*)":layer.label+(layer.unit?" ("+layer.unit+")":"")+" · 5분위");box.appendChild(h);
+  var h=el("h3",null,layer.kind==="gi"?"핫스팟 분류(Gi*)":layer.kind==="cat"?"정책 유형":layer.label+(layer.unit?" ("+layer.unit+")":"")+" · 5분위");box.appendChild(h);
   var ul=el("ul");
-  if(layer.kind==="gi"){
+  if(layer.kind==="cat"){
+    POL.forEach(function(g){var n=D.filter(function(d){return (d.pol||"해당 없음")===g[0]}).length;var li=el("li");var i=el("i");i.style.background="var("+g[1]+")";li.appendChild(i);li.appendChild(el("span",null,g[0]));li.appendChild(el("span","n",n+"개"));ul.appendChild(li)});
+  }else if(layer.kind==="gi"){
     GI.forEach(function(g){
       var n=D.filter(function(d){return d.gi===g[0]}).length;
       var li=el("li");var i=el("i");i.style.background="var("+g[1]+")";li.appendChild(i);li.appendChild(el("span",null,g[0]));li.appendChild(el("span","n",n+"개"));ul.appendChild(li);
@@ -275,6 +286,8 @@ function legend(){
       var l2=el("li");var i2=el("i");i2.style.background="var(--none)";l2.appendChild(i2);l2.appendChild(el("span",null,"견인 기록 없음"));ul.appendChild(l2);
     }
   }
+  var nl=D.filter(function(d){return d.low}).length;
+  if(nl){var lh=el("li");var ih=el("i");ih.style.background="repeating-linear-gradient(45deg,var(--ink2) 0 1px,var(--mapbg) 1px 4px)";lh.appendChild(ih);lh.appendChild(el("span",null,"견인 30건 미만(순위 제외)"));lh.appendChild(el("span","n",nl+"개"));ul.appendChild(lh)}
   box.appendChild(ul);
 }
 
@@ -287,10 +300,11 @@ function detail(code){
   box.appendChild(el("div","dsub",d.gu+" · 행정동코드 "+d.c));
   if(d.risk!=null){
     var sc=el("div","score");sc.appendChild(el("span","v",fmt(d.risk,1)));sc.appendChild(el("span","u","점 / 100"));
-    sc.appendChild(el("span","r","위험 지수 "+d.rr+"위 (426개 동 중)"));box.appendChild(sc);
+    sc.appendChild(el("span","r",d.rr!=null?"후보 순위 "+d.rr+"위 (410개 동 중)":"순위 제외"));box.appendChild(sc);
+    if(d.low)box.appendChild(el("p","dsub","견인이 30건 미만이라 비율이 불안정해 후보 순위에서 뺐습니다."));
     var parts=el("div","parts");
-    [["노출 · 1만 명당 견인 (50%)",d.p1],["취약 위치 비율 (25%)",d.p2],["주차구역 부족 (25%)",d.p3]].forEach(function(a){
-      var p=el("div","part"),t=el("div","t");t.appendChild(el("span",null,a[0]));t.appendChild(el("span",null,"백분위 "+Math.round(a[1]*100)));
+    [["위해 · 1만 명당 견인",d.p1],["취약성 · 취약 위치 비율",d.p2]].forEach(function(a){
+      var p=el("div","part"),t=el("div","t");t.appendChild(el("span",null,a[0]));t.appendChild(el("span",null,"서울 내 백분위 "+Math.round(a[1]*100)));
       var tr=el("div","track"),fl=el("div","fill");fl.style.width=Math.round(a[1]*100)+"%";tr.appendChild(fl);p.appendChild(t);p.appendChild(tr);parts.appendChild(p);
     });
     box.appendChild(parts);
@@ -307,6 +321,7 @@ function detail(code){
   row("전용 주차구역 · 보호구역",d.pk+"곳 · "+d.pz+"곳");
   var g=el("span");g.appendChild(giPill(d));if(d.gi!=="유의하지 않음"&&d.fdr){g.appendChild(document.createTextNode(" "));g.appendChild(el("span","pill","보정 후에도 유의"))}
   row("핫스팟 분류",g);
+  row("정책 유형",d.pol||"해당 없음");
   box.appendChild(dl);
 }
 function select(code,zoom){
@@ -319,7 +334,7 @@ function select(code,zoom){
 
 function showTip(d,x,y){
   tip.textContent="";tip.appendChild(el("b",null,d.n));
-  var v=layer.kind==="gi"?d.gi:(d[layer.f]==null?"견인 기록 없음":fmt(d[layer.f],layer.dec)+layer.unit+(layer.rk&&d[layer.rk]!=null?" · "+d[layer.rk]+"위":""));
+  var v=layer.kind==="gi"?d.gi:layer.kind==="cat"?(d.pol||"해당 없음"):(d[layer.f]==null?"견인 기록 없음":fmt(d[layer.f],layer.dec)+layer.unit+(layer.rk&&d[layer.rk]!=null?" · "+d[layer.rk]+"위":""));
   tip.appendChild(document.createElement("br"));tip.appendChild(document.createTextNode(layer.label+": "+v));
   var r=stage.getBoundingClientRect(),lx=x-r.left+14,ly=y-r.top+14;
   tip.style.opacity="1";var w=tip.offsetWidth,h=tip.offsetHeight;
